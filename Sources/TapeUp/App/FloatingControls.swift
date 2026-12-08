@@ -58,6 +58,9 @@ final class FloatingControls {
 
     var window: NSPanel { panel }
 
+    /// How long opening and closing take, for the window and its content alike.
+    static let motion: TimeInterval = 0.26
+
     static func size(open: Bool) -> NSSize {
         open
             ? NSSize(width: FloatingTranscriptView.width, height: FloatingTranscriptView.height)
@@ -121,10 +124,23 @@ final class FloatingControls {
         } else if wanted, open != wantsOpen {
             let pill = Settings.store.string(forKey: Self.originKey).map(NSPointFromString) ?? pillOrigin
             open = wantsOpen
-            background.maskImage = Self.mask(open: open)
+            // The card's corners while it grows or shrinks; the pill's once closed.
+            if open { background.maskImage = Self.mask(open: true) }
             resizing = true
-            panel.setFrame(frame(open: open, pill: pill), display: true)
-            resizing = false
+            let opening = open
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = Self.motion
+                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1)
+                context.allowsImplicitAnimation = true
+                panel.animator().setFrame(frame(open: opening, pill: pill), display: true)
+            } completionHandler: { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.resizing = false
+                    if !self.open { self.background.maskImage = Self.mask(open: false) }
+                    self.panel.invalidateShadow()
+                }
+            }
             if !open { panel.resignKey() }
         } else if !wanted, panel.isVisible {
             panel.orderOut(nil)
@@ -182,18 +198,32 @@ struct FloatingControlsView: View {
     private var open: Bool { model.showsFloatingTranscript && model.transcription.enabled }
 
     var body: some View {
-        Group {
+        // Each pinned to the top-left as the window grows or shrinks around
+        // it, one fading into the other.
+        ZStack(alignment: .topLeading) {
             if open {
                 VStack(spacing: 0) {
                     cardHeader
                     FloatingTranscriptView(transcription: model.transcription)
                 }
+                .frame(width: FloatingTranscriptView.width, height: FloatingTranscriptView.height, alignment: .top)
+                .transition(Self.arriving)
             } else {
                 pill
+                    .frame(width: Self.width, height: Self.height)
+                    .transition(Self.arriving)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .focusEffectDisabled()
     }
+
+    /// The one leaving fades fast; the one arriving waits for it, so the
+    /// two rows are never seen on top of each other.
+    private static let arriving = AnyTransition.asymmetric(
+        insertion: .opacity.animation(
+            .easeOut(duration: FloatingControls.motion * 0.6).delay(FloatingControls.motion * 0.25)),
+        removal: .opacity.animation(.easeOut(duration: FloatingControls.motion * 0.3)))
 
     private var pill: some View {
         HStack(spacing: 0) {

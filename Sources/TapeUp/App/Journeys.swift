@@ -127,8 +127,12 @@ struct Journey {
                     await take.pause(1.4)
                 }
             }
-            await take.move(to: CGPoint(x: 420, y: 420), 0.8)
-            await take.pause(1.6)
+            await take.pause(0.6)
+            take.transcriptText?.setSelectedRange(NSRange(location: 0, length: 0))
+            await take.move(to: take.floatingButton(2), 0.7)
+            await take.click { take.model.showsFloatingTranscript = false }
+            await take.move(to: CGPoint(x: 420, y: 330), 0.8)
+            await take.pause(1.2)
         })
 
     /// Copy a recording's path and ask your agent about it.

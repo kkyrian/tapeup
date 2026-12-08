@@ -292,10 +292,14 @@ final class Take {
     /// A button in the floating controls' top row, counted from the right:
     /// 0 is Stop, 1 Pause, 2 the transcript.
     func floatingButton(_ fromRight: Int) -> CGPoint {
-        let open = model.showsFloatingTranscript
-        let width = FloatingControls.size(open: open).width
+        if model.showsFloatingTranscript {
+            // The open window's row: 26-point buttons, 2 apart, 12 from the edge.
+            return CGPoint(
+                x: Self.floatingOrigin.x + FloatingTranscriptView.width - 12 - 13 - CGFloat(fromRight) * 28,
+                y: Self.floatingOrigin.y + FloatingTranscriptView.header / 2)
+        }
         return CGPoint(
-            x: Self.floatingOrigin.x + width - 4 - 11 - CGFloat(fromRight) * 23,
+            x: Self.floatingOrigin.x + FloatingControlsView.width - 4 - 11 - CGFloat(fromRight) * 23,
             y: Self.floatingOrigin.y + FloatingControlsView.height / 2)
     }
 
@@ -713,13 +717,14 @@ struct Stage: View {
         let shape = RoundedRectangle(
             cornerRadius: open ? 12 : FloatingControlsView.height / 2, style: open ? .continuous : .circular)
         return FloatingControlsView(model: model, stop: {}, drag: { _, _ in })
-            .frame(width: size.width, height: size.height, alignment: .top)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
             .background(.regularMaterial, in: shape)
             .clipShape(shape)
             .overlay(
                 shape.strokeBorder(dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 0.5)
             )
             .shadow(color: .black.opacity(dark ? 0.45 : 0.14), radius: 14, y: 6)
+            .animation(.timingCurve(0.2, 0.9, 0.3, 1, duration: FloatingControls.motion), value: open)
     }
 
     private var pointer: some View {
