@@ -13,7 +13,7 @@ import TapeUpCore
 enum UITest {
     private static let keys = [
         "recordingsRoot", "recordMicrophone", "recordComputer", "floatingControls", "floatingControlsOrigin",
-        "transcribe",
+        "transcribe", "floatingTranscript",
     ]
 
     private static func textField(placeholder: String, in view: NSView?) -> NSTextField? {
@@ -56,6 +56,7 @@ enum UITest {
         item.button?.title = "UITest"
         let panel = PanelController(model: model, anchor: item.button!)
         model.showPanel = { panel.show(takingFocus: false) }
+        FloatingControls.capturable = true
         let floating = FloatingControls(model: model) {
             model.stop()
             if !panel.isVisible { panel.show(takingFocus: false) }
@@ -864,6 +865,20 @@ enum UITest {
             model.togglePause()
             let pausedFor = Date().timeIntervalSince(pausedAt)
             settle(2)
+            // Named while recording, from the panel or the floating window.
+            model.liveTitle = "Beta launch plan"
+            let pill = floating.window.frame
+            model.showsFloatingTranscript = true
+            timedCheck("recording-transcript")
+            expect(
+                floating.window.frame.width == FloatingTranscriptView.width
+                    && floating.window.frame.height == FloatingTranscriptView.height,
+                "floating transcript opens (\(floating.window.frame.size))")
+            expect(floating.window.frame.minX == pill.minX, "it opens from the pill's left edge")
+            expect(floating.window.sharingType == .readOnly, "capturable only while testing")
+            model.showsFloatingTranscript = false
+            timedCheck("recording-pill")
+            expect(floating.window.frame == pill, "closing puts the pill back where it was")
             let wall = Date().timeIntervalSince(began)
             beat.invalidate()
             let stalls = zip(beats.times, beats.times.dropFirst()).filter { gap in
@@ -906,6 +921,10 @@ enum UITest {
                     "the count tapped while finding voices was used")
             }
             expect(!floating.window.isVisible, "floating controls hide after stop")
+            expect(model.card?.entry.title == "Beta launch plan", "the name typed while recording is kept")
+            expect(
+                model.card?.entry.folder.lastPathComponent.hasSuffix(" Beta launch plan") == true,
+                "the folder is named after it")
             if let saved = model.card?.entry, let meta = MetaFile.read(saved.folder) {
                 let duration = meta["duration_seconds"] as? Double ?? 0
                 let paused = meta["paused_seconds"] as? Double ?? 0

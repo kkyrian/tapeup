@@ -29,7 +29,7 @@ struct Journey {
     let script: @MainActor (Take) async -> Void
 
     static let all: [Journey] = [
-        record, handoff, speakers, space, importing, importProgress, allRecordings, probe,
+        record, liveTranscript, handoff, speakers, space, importing, importProgress, allRecordings, probe,
     ]
 
     static var said: [String] { Shots.said.map(\.1) }
@@ -71,6 +71,66 @@ struct Journey {
             await take.stopRecording(title: "Beta launch plan")
             await take.move(to: CGPoint(x: 250, y: 330), 0.8)
             await take.pause(2.2)
+        })
+
+    /// During a call: open the floating controls into the live transcript,
+    /// name the meeting, and select a line to copy.
+    static let liveTranscript = Journey(
+        name: "live-transcript", size: CGSize(width: 760, height: 470),
+        setUp: { take in
+            take.hideNewest()
+            take.model.showsFloatingTranscript = false
+            take.model.liveTitle = ""
+            take.director.floating = true
+            take.director.cursor = CGPoint(x: 420, y: 330)
+            // A dozen minutes in; the lines so far, and the rest as they are said.
+            let opened = 754.0
+            var at = opened - 46
+            let lines = Shots.said.map { side, text in
+                let line = TranscriptLine(start: at, end: at + 4, side: side, text: text)
+                at += 3.6
+                return line
+            }
+            take.startRecording(from: opened) { elapsed in lines.filter { $0.end <= elapsed + 0.5 } }
+        },
+        script: { take in
+            await take.pause(0.9)
+            await take.move(to: take.floatingButton(2), 0.7)
+            await take.click { take.model.showsFloatingTranscript = true }
+            await take.pause(1.6)
+            await take.move(
+                to: CGPoint(x: Take.floatingOrigin.x + 140, y: Take.floatingOrigin.y + FloatingControlsView.height / 2),
+                0.6)
+            await take.click()
+            await take.type("Beta launch plan", into: "Name this meeting")
+            take.resignKeyboard()
+            await take.pause(1.4)
+            // Drag across a line, as a person selects it to copy.
+            if let text = take.transcriptText, let storage = text.textStorage {
+                let whole = storage.string as NSString
+                let range = whole.range(of: "Let's keep it free for the beta")
+                if range.location != NSNotFound, let layout = text.layoutManager, let container = text.textContainer {
+                    let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+                    let rect = layout.boundingRect(forGlyphRange: glyphs, in: container)
+                    let inStage = text.convert(rect, to: take.host)
+                    let y = inStage.midY
+                    await take.move(to: CGPoint(x: inStage.minX + 2, y: y), 0.7)
+                    withAnimation(.easeOut(duration: 0.08)) { take.director.pressing = true }
+                    let steps = 14
+                    for step in 1...steps {
+                        let share = Double(step) / Double(steps)
+                        text.setSelectedRange(
+                            NSRange(location: range.location, length: Int(Double(range.length) * share)))
+                        await take.move(to: CGPoint(x: inStage.minX + 2 + inStage.width * share, y: y), 0.05)
+                    }
+                    withAnimation(.easeOut(duration: 0.12)) { take.director.pressing = false }
+                    take.director.help = "⌘C copies it"
+                    await take.pause(1.4)
+                    take.director.help = nil
+                }
+            }
+            await take.move(to: CGPoint(x: 420, y: 420), 0.8)
+            await take.pause(1.6)
         })
 
     /// Copy a recording's path and ask your agent about it.

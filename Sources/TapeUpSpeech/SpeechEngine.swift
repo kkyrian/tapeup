@@ -116,7 +116,7 @@ public final class TranscriptSession: @unchecked Sendable {
 
     private let engine: SpeechEngine
     private let pipeline: TranscriptPipeline
-    private let latestLines = OSAllocatedUnfairLock(initialState: [TranscriptLine]())
+    private let heardLines = OSAllocatedUnfairLock(initialState: [TranscriptLine]())
     private let backlog = OSAllocatedUnfairLock(initialState: Backlog())
 
     private struct Backlog {
@@ -145,8 +145,8 @@ public final class TranscriptSession: @unchecked Sendable {
 
     public var model: SpeechModel { engine.model }
 
-    /// The last two lines heard, for the panel while recording.
-    public var latest: [TranscriptLine] { latestLines.withLock { $0 } }
+    /// Every line heard so far, for the panel and the floating transcript.
+    public var heard: [TranscriptLine] { heardLines.withLock { $0 } }
 
     public func feed(left: [Float], right: [Float], headphones: Bool) {
         let frames = left.count
@@ -161,8 +161,8 @@ public final class TranscriptSession: @unchecked Sendable {
             defer { backlog.withLock { $0.frames -= frames } }
             guard !overloaded else { return }
             pipeline.feed(left: left, right: right, headphones: headphones)
-            let last = Array(pipeline.lines.suffix(2))
-            latestLines.withLock { $0 = last }
+            let lines = pipeline.lines
+            heardLines.withLock { if $0.count != lines.count || $0.last != lines.last { $0 = lines } }
         }
     }
 

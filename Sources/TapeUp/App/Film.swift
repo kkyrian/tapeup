@@ -73,6 +73,28 @@ enum Film {
         journey.setUp(take)
         take.show()
         try await Task.sleep(for: .milliseconds(600))
+        // Without screen-recording access, the stage draws its own frames.
+        if ProcessInfo.processInfo.environment["TAPEUP_FILM_FRAMES"] != nil {
+            let frames = file.deletingPathExtension()
+            try? FileManager.default.removeItem(at: frames)
+            try FileManager.default.createDirectory(at: frames, withIntermediateDirectories: true)
+            var index = 0
+            let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { _ in
+                MainActor.assumeIsolated {
+                    guard let bitmap = take.host.bitmapImageRepForCachingDisplay(in: take.host.bounds) else { return }
+                    take.host.cacheDisplay(in: take.host.bounds, to: bitmap)
+                    let url = frames.appendingPathComponent(String(format: "%05d.png", index))
+                    try? bitmap.representation(using: .png, properties: [:])?.write(to: url)
+                    index += 1
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            try await Task.sleep(for: .milliseconds(400))
+            await journey.script(take)
+            try await Task.sleep(for: .milliseconds(200))
+            timer.invalidate()
+            return
+        }
         let recording = try await Recording.start(window: take.window, to: file)
         try await Task.sleep(for: .milliseconds(400))
         await journey.script(take)
@@ -149,6 +171,52 @@ private final class Recording: NSObject, SCRecordingOutputDelegate {
 
 // MARK: The stage
 
+/// A video call, drawn plainly: four people in tiles.
+struct CallWindow: View {
+    let dark: Bool
+    static let size = CGSize(width: 560, height: 360)
+    private let people = [("Priya", 0.58), ("José", 0.08), ("Ana", 0.83), ("Sam", 0.33)]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                ForEach(0..<3) { _ in Circle().fill(Color.secondary.opacity(0.35)).frame(width: 10, height: 10) }
+                Spacer()
+                Text("Beta launch").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                Spacer()
+                Color.clear.frame(width: 42, height: 10)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 30)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(people, id: \.0) { name, hue in
+                    ZStack(alignment: .bottomLeading) {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color(hue: hue, saturation: dark ? 0.35 : 0.22, brightness: dark ? 0.32 : 0.9))
+                        Circle()
+                            .fill(Color(hue: hue, saturation: 0.45, brightness: dark ? 0.55 : 0.7))
+                            .frame(width: 54, height: 54)
+                            .overlay(Text(String(name.prefix(1))).font(.system(size: 22, weight: .semibold)))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        Text(name).font(.system(size: 11, weight: .medium)).padding(8)
+                    }
+                    .frame(height: 150)
+                }
+            }
+            .padding(8)
+        }
+        .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .clipShape(.rect(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 0.5)
+        )
+        .shadow(color: .black.opacity(dark ? 0.4 : 0.1), radius: 14, y: 6)
+    }
+}
+
 /// What the stage shows besides the panel: the pointer, the menu-bar item,
 /// a drawn menu, hover help and a terminal.
 @MainActor @Observable
@@ -171,6 +239,8 @@ final class Director {
     /// the names being dragged under the pointer.
     var finder: [String]?
     var selected = false
+    /// The floating controls over a drawn call, for the live-transcript journey.
+    var floating = false
     var dragging: [String]?
 
     struct DrawnMenu {
@@ -214,6 +284,19 @@ final class Take {
     /// A row in the Finder window.
     func finderRow(_ index: Int) -> CGPoint {
         CGPoint(x: Self.finderOrigin.x + 80, y: Self.finderOrigin.y + 52 + CGFloat(index) * 24)
+    }
+
+    /// Where the drawn call and the floating controls sit on the stage.
+    static let callOrigin = CGPoint(x: 40, y: 70)
+    static let floatingOrigin = CGPoint(x: 300, y: 50)
+    /// A button in the floating controls' top row, counted from the right:
+    /// 0 is Stop, 1 Pause, 2 the transcript.
+    func floatingButton(_ fromRight: Int) -> CGPoint {
+        let open = model.showsFloatingTranscript
+        let width = FloatingControls.size(open: open).width
+        return CGPoint(
+            x: Self.floatingOrigin.x + width - 4 - 11 - CGFloat(fromRight) * 23,
+            y: Self.floatingOrigin.y + FloatingControlsView.height / 2)
     }
 
     /// The menu-bar item's centre.
@@ -428,6 +511,44 @@ final class Take {
         RunLoop.main.add(ticker!, forMode: .common)
     }
 
+    /// As `startRecording`, with the transcript's lines and their times.
+    func startRecording(from elapsed: TimeInterval, heard: @escaping (TimeInterval) -> [TranscriptLine]) {
+        var elapsed = elapsed
+        var last = Date()
+        let began = Date().addingTimeInterval(-elapsed)
+        let step: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
+            let now = Date()
+            if !paused {
+                elapsed += now.timeIntervalSince(last)
+                lanes.advance()
+            }
+            last = now
+            let lines = heard(elapsed)
+            if lines != model.transcription.heard {
+                model.transcription.stage(download: .ready, live: true, heard: lines)
+            }
+            model.stage(
+                phase: .recording(started: began), elapsed: elapsed, microphone: "AirPods Pro",
+                output: "MacBook Pro Speakers", levels: paused ? nil : lanes.levels, paused: paused)
+        }
+        step()
+        ticker = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { _ in
+            MainActor.assumeIsolated { step() }
+        }
+        RunLoop.main.add(ticker!, forMode: .common)
+    }
+
+    /// The live transcript's text view, to select in it as a drag would.
+    var transcriptText: NSTextView? {
+        func find(_ view: NSView) -> NSTextView? {
+            if let text = view as? NSTextView { return text }
+            for child in view.subviews { if let found = find(child) { return found } }
+            return nil
+        }
+        return find(host)
+    }
+
     /// Stops the staged recording and shows its card, saving, then saved.
     func stopRecording(title: String?) async {
         ticker?.invalidate()
@@ -511,6 +632,12 @@ struct Stage: View {
                     FinderWindow(files: files, selected: director.selected, dark: dark)
                         .offset(x: Take.finderOrigin.x - Self.inset, y: Take.finderOrigin.y - Self.inset)
                 }
+                if director.floating {
+                    CallWindow(dark: dark)
+                        .offset(x: Take.callOrigin.x - Self.inset, y: Take.callOrigin.y - Self.inset)
+                    floatingControls
+                        .offset(x: Take.floatingOrigin.x - Self.inset, y: Take.floatingOrigin.y - Self.inset)
+                }
                 if let imports = director.importing {
                     ImportWindowDrawn(imports: imports, dark: dark) { director.importHeight = $0 }
                         .offset(
@@ -577,6 +704,22 @@ struct Stage: View {
         )
         .shadow(color: .black.opacity(dark ? 0.45 : 0.12), radius: 16, y: 8)
         .shadow(color: .black.opacity(dark ? 0.3 : 0.06), radius: 2, y: 1)
+    }
+
+    /// As the real floating window draws it: the pill, or the card when open.
+    private var floatingControls: some View {
+        let open = model.showsFloatingTranscript && model.transcription.enabled
+        let size = FloatingControls.size(open: open)
+        let shape = RoundedRectangle(
+            cornerRadius: open ? 12 : FloatingControlsView.height / 2, style: open ? .continuous : .circular)
+        return FloatingControlsView(model: model, stop: {}, drag: { _, _ in })
+            .frame(width: size.width, height: size.height, alignment: .top)
+            .background(.regularMaterial, in: shape)
+            .clipShape(shape)
+            .overlay(
+                shape.strokeBorder(dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 0.5)
+            )
+            .shadow(color: .black.opacity(dark ? 0.45 : 0.14), radius: 14, y: 6)
     }
 
     private var pointer: some View {

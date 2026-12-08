@@ -17,6 +17,11 @@ struct RecorderView: View {
                 levels: model.microphoneLevels, access: model.microphoneAccess, on: model.microphoneOn,
                 canTurnOff: model.computerOn, toggle: model.toggleMicrophone, pane: "microphone")
             TranscriptLane(transcription: model.transcription, recording: model.isRecording)
+            if model.isRecording {
+                // The name is saved with the recording when it stops.
+                MeetingNameField(model: model)
+                    .padding(.top, 6)
+            }
             HStack(spacing: 8) {
                 RecordButton(model: model)
                 if model.isRecording {

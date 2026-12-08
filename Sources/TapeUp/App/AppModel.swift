@@ -304,6 +304,7 @@ final class AppModel {
             transcription.began(folder: folder, feed: feed, microphone: microphoneOn, computer: computerOn)
             self.recorder = recorder
             activeFolder = folder
+            liveTitle = ""
             card = nil
             showingPeople = false
             showingSettings = false
@@ -344,13 +345,16 @@ final class AppModel {
         resetLevels()
         updateLevelTimer()
         let folder = recorder.options.folder
-        card = Card(
-            entry: RecordingEntry(
-                folder: folder, started: started, duration: elapsed, audio: folder.appendingPathComponent("audio.m4a"),
-                status: "recording", people: .init()),
-            finishing: true, justRecorded: true)
+        let named = liveTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        var entry = RecordingEntry(
+            folder: folder, started: started, duration: elapsed, audio: folder.appendingPathComponent("audio.m4a"),
+            status: "recording", people: .init())
+        entry.title = named.isEmpty ? nil : named
+        card = Card(entry: entry, finishing: true, justRecorded: true)
         pendingPeople = nil
-        pendingTitle = nil
+        // A name given while recording is saved with the recording.
+        pendingTitle = named.isEmpty ? nil : (folder, named)
+        liveTitle = ""
         Task.detached(priority: .userInitiated) {
             let outcome = Result { try recorder.stop() }
             await MainActor.run { [weak self] in
@@ -412,6 +416,14 @@ final class AppModel {
         }
         paused.toggle()
         tickClock()
+    }
+
+    /// The name typed while recording, saved with the recording when it stops.
+    var liveTitle = ""
+
+    /// Whether the floating controls show the live transcript under them.
+    var showsFloatingTranscript = Settings.store.bool(forKey: "floatingTranscript") {
+        didSet { Settings.store.set(showsFloatingTranscript, forKey: "floatingTranscript") }
     }
 
     /// Whether the small recording controls float over other windows while recording.

@@ -23,8 +23,10 @@ final class Transcription {
     private(set) var download: Download
     /// Stamps of recordings being transcribed now or waiting their turn.
     private(set) var working: Set<String> = []
-    /// The last lines heard in the recording running now.
-    private(set) var latest: [TranscriptLine] = []
+    /// Every line heard so far in the recording running now.
+    private(set) var heard: [TranscriptLine] = []
+    /// The last two, for the panel's Transcript row.
+    var latest: ArraySlice<TranscriptLine> { heard.suffix(2) }
     /// True while the recording running now is transcribed as it goes.
     private(set) var liveRunning = false
 
@@ -230,7 +232,7 @@ final class Transcription {
     func began(folder: URL, feed: LiveFeed?, microphone: Bool, computer: Bool) {
         guard let feed else { return }
         let stamp = RecordingLibrary.stamp(of: folder)
-        latest = []
+        heard = []
         guard let wanted = modelForNow() else {
             try? RecordingLibrary.markTranscript("waiting", model: self.model.name, in: folder)
             liveRunning = false
@@ -261,8 +263,8 @@ final class Transcription {
     func refreshLatest() {
         guard let live else { return }
         if live.feed.isBroken { liveRunning = false }
-        guard let lines = live.feed.latest, lines != latest else { return }
-        latest = lines
+        guard let lines = live.feed.heard, lines.count != heard.count || lines.last != heard.last else { return }
+        heard = lines
     }
 
     /// The recording is saved: finish its transcript from what was heard,
@@ -419,11 +421,17 @@ final class Transcription {
 
     /// Puts the row and the live lines in a given state for `TapeUp snapshot`.
     func stage(download: Download, enabled: Bool = true, live: Bool = false, latest: [String] = []) {
+        stage(
+            download: download, enabled: enabled, live: live,
+            heard: latest.enumerated().map { TranscriptLine(start: Double($0.offset), end: 0, text: $0.element) })
+    }
+
+    func stage(download: Download, enabled: Bool = true, live: Bool, heard: [TranscriptLine]) {
         staged = true
         self.download = download
         self.enabled = enabled
         liveRunning = live
-        self.latest = latest.enumerated().map { TranscriptLine(start: Double($0.offset), end: 0, text: $0.element) }
+        self.heard = heard
     }
 
     /// Films: shows `stamp` being transcribed this far, or nothing.
@@ -515,10 +523,10 @@ final class LiveFeed: @unchecked Sendable {
         waiters = []
     }
 
-    var latest: [TranscriptLine]? {
+    var heard: [TranscriptLine]? {
         lock.lock()
         defer { lock.unlock() }
-        return session?.latest
+        return session?.heard
     }
 
     /// True once what is heard live will not make the transcript.
