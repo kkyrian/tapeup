@@ -124,9 +124,7 @@ struct Journey {
                         await take.move(to: CGPoint(x: inStage.minX + 2 + inStage.width * share, y: y), 0.05)
                     }
                     withAnimation(.easeOut(duration: 0.12)) { take.director.pressing = false }
-                    take.director.help = "⌘C copies it"
                     await take.pause(1.4)
-                    take.director.help = nil
                 }
             }
             await take.move(to: CGPoint(x: 420, y: 420), 0.8)
