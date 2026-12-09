@@ -78,7 +78,11 @@ enum Film {
             let frames = file.deletingPathExtension()
             try? FileManager.default.removeItem(at: frames)
             try FileManager.default.createDirectory(at: frames, withIntermediateDirectories: true)
-            var index = 0
+            // Each frame is filed under the time it was drawn, and a frame that
+            // came late repeats the one before, as a screen recorder would.
+            let start = Date()
+            let writer = DispatchQueue(label: "film.frames")
+            var next = 0
             let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { _ in
                 MainActor.assumeIsolated {
                     // Twice the points, as a Retina screen would record it.
@@ -91,9 +95,16 @@ enum Film {
                     else { return }
                     bitmap.size = size
                     take.host.cacheDisplay(in: take.host.bounds, to: bitmap)
-                    let url = frames.appendingPathComponent(String(format: "%05d.png", index))
-                    try? bitmap.representation(using: .png, properties: [:])?.write(to: url)
-                    index += 1
+                    let index = max(next, Int(Date().timeIntervalSince(start) * 30))
+                    let first = next
+                    next = index + 1
+                    let image = bitmap
+                    writer.async {
+                        guard let png = image.representation(using: .png, properties: [:]) else { return }
+                        for each in first...index {
+                            try? png.write(to: frames.appendingPathComponent(String(format: "%05d.png", each)))
+                        }
+                    }
                 }
             }
             RunLoop.main.add(timer, forMode: .common)
@@ -101,6 +112,7 @@ enum Film {
             await journey.script(take)
             try await Task.sleep(for: .milliseconds(200))
             timer.invalidate()
+            writer.sync {}
             return
         }
         let recording = try await Recording.start(window: take.window, to: file)
