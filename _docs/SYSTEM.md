@@ -164,9 +164,10 @@ TU-014, TU-019, TU-036).
   and every live line with its time and, with headphones, You on the user's
   own lines. The card follows the newest line until the user scrolls up,
   then offers Jump to latest; its text is selectable and copies with ⌘C.
-  Opening and closing animate in about a quarter second. The window can take
-  typing without activating TapeUp, is left out of screen sharing, and
-  remembers whether it was open. (TU-043)
+  Opening and closing animate in about a quarter second. The open card takes
+  typing without activating TapeUp; the pill never takes the keyboard. It
+  asks screen sharing to leave it out
+  (which recent macOS may ignore), and remembers whether it was open. (TU-043)
 - **All recordings:** reached by Show all under Recent when there are more
   recordings than Recent shows; browse first, search second. Chips for the
   five people named at the most recordings, then No transcript (with one

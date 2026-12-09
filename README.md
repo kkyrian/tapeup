@@ -41,7 +41,7 @@ brew install kkyrian/tap/tapeup
 Name the meeting as soon as you start, and TapeUp saves the recording
 under that name. Click the transcript button on the floating controls to
 open the live transcript, with the time of each line. Select any lines and
-press ⌘C to copy them. The window stays out of screen sharing.
+press ⌘C to copy them.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/images/live-transcript-dark.gif">

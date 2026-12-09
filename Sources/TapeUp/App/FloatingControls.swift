@@ -6,15 +6,15 @@ import TapeUpCore
 /// the transcript, Pause and Stop. Easier to find than the menu bar; drag it
 /// anywhere, and it remembers where. The transcript button opens it into a
 /// card with the meeting's name and every line heard so far, to read and copy
-/// from during the meeting. Screen sharing never shows it.
+/// from during the meeting. It asks screen sharing to leave it out.
 @MainActor
 final class FloatingControls {
     private let model: AppModel
     private let panel: FloatingPanel
     private let background = NSVisualEffectView()
     private static let originKey = "floatingControlsOrigin"
-    /// Films and tests capture the window; otherwise screen sharing and
-    /// screenshots leave it out.
+    /// Films and tests capture the window; otherwise it asks screen sharing
+    /// and screenshots to leave it out.
     static var capturable = false
     /// Whether the window is open into the card now.
     private var open = false
@@ -78,6 +78,19 @@ final class FloatingControls {
     }
 
     private var resizing = false
+    private var motions = 0
+
+    /// A key window keeps the keyboard after it stops taking keys; leaving the
+    /// screen for a moment hands it back to the app in front.
+    private func giveBackKeys() {
+        guard panel.isKeyWindow else { return }
+        panel.makeFirstResponder(nil)
+        let behavior = panel.animationBehavior
+        panel.animationBehavior = .none
+        panel.orderOut(nil)
+        panel.orderFrontRegardless()
+        panel.animationBehavior = behavior
+    }
 
     /// Where the pointer and the window were when a drag began.
     private var dragStart: (pointer: NSPoint, origin: NSPoint)?
@@ -111,6 +124,7 @@ final class FloatingControls {
         let wantsOpen = model.showsFloatingTranscript && model.transcription.enabled
         if wanted, !panel.isVisible {
             open = wantsOpen
+            panel.takesKeys = open
             background.maskImage = Self.mask(open: open)
             resizing = true
             panel.setFrame(frame(open: open, pill: origin()), display: false)
@@ -124,6 +138,9 @@ final class FloatingControls {
         } else if wanted, open != wantsOpen {
             let pill = Settings.store.string(forKey: Self.originKey).map(NSPointFromString) ?? pillOrigin
             open = wantsOpen
+            panel.takesKeys = open
+            motions += 1
+            let motion = motions
             // The card's corners while it grows or shrinks; the pill's once closed.
             if open { background.maskImage = Self.mask(open: true) }
             resizing = true
@@ -135,13 +152,16 @@ final class FloatingControls {
                 panel.animator().setFrame(frame(open: opening, pill: pill), display: true)
             } completionHandler: { [weak self] in
                 MainActor.assumeIsolated {
-                    guard let self else { return }
+                    // A later toggle owns the frame until its own motion ends.
+                    guard let self, self.motions == motion else { return }
                     self.resizing = false
-                    if !self.open { self.background.maskImage = Self.mask(open: false) }
+                    if !self.open {
+                        self.background.maskImage = Self.mask(open: false)
+                        self.giveBackKeys()
+                    }
                     self.panel.invalidateShadow()
                 }
             }
-            if !open { panel.resignKey() }
         } else if !wanted, panel.isVisible {
             panel.orderOut(nil)
             HoverHelp.shared.hide()
@@ -171,10 +191,12 @@ final class FloatingControls {
     }
 }
 
-/// Takes the keyboard when clicked, for the name and for copying, without
-/// bringing TapeUp to the front.
+/// While the card is open, takes the keyboard when clicked, for the name and
+/// for copying, without bringing TapeUp to the front. The pill never does, so
+/// pausing leaves the keyboard with the meeting.
 final class FloatingPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
+    var takesKeys = false
+    override var canBecomeKey: Bool { takesKeys }
     override var canBecomeMain: Bool { false }
 }
 
@@ -433,7 +455,7 @@ struct LiveTranscriptText: NSViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator {
+    final class Coordinator: NSObject {
         var following: Binding<Bool>
         var jump = 0
         private weak var scroll: NSScrollView?
@@ -443,11 +465,10 @@ struct LiveTranscriptText: NSViewRepresentable {
 
         func attach(_ scroll: NSScrollView) {
             self.scroll = scroll
+            // Removed with the coordinator.
             NotificationCenter.default.addObserver(
-                forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.scrolled() }
-            }
+                self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification,
+                object: scroll.contentView)
         }
 
         private var atEnd: Bool {
@@ -456,7 +477,7 @@ struct LiveTranscriptText: NSViewRepresentable {
             return visible.maxY >= document.frame.height - 12
         }
 
-        private func scrolled() {
+        @objc private func scrolled() {
             let now = atEnd
             if following.wrappedValue != now { following.wrappedValue = now }
         }
@@ -473,7 +494,9 @@ struct LiveTranscriptText: NSViewRepresentable {
             let follow = following.wrappedValue
             if lines.count > shown.count, Array(lines.prefix(shown.count)) == shown {
                 // New lines only: the selection stays where it is.
-                for line in lines.dropFirst(shown.count) { storage.append(Self.render(line, first: false)) }
+                for line in lines.dropFirst(shown.count) {
+                    storage.append(Self.render(line, first: storage.length == 0))
+                }
             } else {
                 let selection = text.selectedRanges
                 storage.setAttributedString(

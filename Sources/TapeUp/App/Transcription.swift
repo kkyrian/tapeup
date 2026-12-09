@@ -230,9 +230,9 @@ final class Transcription {
     /// Called once the recorder has written `meta.json`: marks the
     /// recording and starts its session, or leaves it waiting for the model.
     func began(folder: URL, feed: LiveFeed?, microphone: Bool, computer: Bool) {
+        heard = []
         guard let feed else { return }
         let stamp = RecordingLibrary.stamp(of: folder)
-        heard = []
         guard let wanted = modelForNow() else {
             try? RecordingLibrary.markTranscript("waiting", model: self.model.name, in: folder)
             liveRunning = false
