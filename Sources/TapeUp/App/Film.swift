@@ -81,7 +81,15 @@ enum Film {
             var index = 0
             let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { _ in
                 MainActor.assumeIsolated {
-                    guard let bitmap = take.host.bitmapImageRepForCachingDisplay(in: take.host.bounds) else { return }
+                    // Twice the points, as a Retina screen would record it.
+                    let size = take.host.bounds.size
+                    guard
+                        let bitmap = NSBitmapImageRep(
+                            bitmapDataPlanes: nil, pixelsWide: Int(size.width) * 2, pixelsHigh: Int(size.height) * 2,
+                            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+                    else { return }
+                    bitmap.size = size
                     take.host.cacheDisplay(in: take.host.bounds, to: bitmap)
                     let url = frames.appendingPathComponent(String(format: "%05d.png", index))
                     try? bitmap.representation(using: .png, properties: [:])?.write(to: url)
