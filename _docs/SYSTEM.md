@@ -156,6 +156,17 @@ TU-014, TU-019, TU-036).
   ··· holds the right-click menu, which always lists Remove Audio for a
   recording with audio, greyed until it can go. Recent's header has
   Import beside the folder. (TU-004, TU-008, TU-021, TU-036, TU-041)
+- **While recording:** the panel shows the last two live lines and a Name
+  this meeting field; a name typed there becomes the title when the
+  recording saves and renames its folder, and no title is made for it. The
+  floating controls (a pill with the time, pause and stop) gain a transcript
+  button that grows the pill into a 380 by 320 pt card with the name field
+  and every live line with its time and, with headphones, You on the user's
+  own lines. The card follows the newest line until the user scrolls up,
+  then offers Jump to latest; its text is selectable and copies with ⌘C.
+  Opening and closing animate in about a quarter second. The window can take
+  typing without activating TapeUp, is left out of screen sharing, and
+  remembers whether it was open. (TU-043)
 - **All recordings:** reached by Show all under Recent when there are more
   recordings than Recent shows; browse first, search second. Chips for the
   five people named at the most recordings, then No transcript (with one

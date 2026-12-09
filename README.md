@@ -36,6 +36,20 @@ brew install kkyrian/tap/tapeup
 
 <br>
 
+### Read along while you talk
+
+Name the meeting as soon as you start, and TapeUp saves the recording
+under that name. Click the transcript button on the floating controls to
+open the live transcript, with the time of each line. Select any lines and
+press ⌘C to copy them. The window stays out of screen sharing.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/images/live-transcript-dark.gif">
+  <img width="100%" src=".github/images/live-transcript.gif" alt="During a video call, the floating controls show the time, pause and stop. The transcript button opens them into a window with the live transcript, each line with its time, while new lines arrive. “Beta launch plan” is typed into Name this meeting, a line is selected to copy, and the window closes back into the small controls.">
+</picture>
+
+<br>
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/images/speakers-dark.gif">
   <img align="left" width="380" src=".github/images/speakers.gif" alt="On a saved recording with four people, Label speakers finds four voices. Voice 1 is already named Priya Shah, filled in from her voice, and the help says to pick someone else if it's wrong. Voice 1 plays her lines and the name stays. Voice 4 plays and is named José Ortiz from a menu.">
