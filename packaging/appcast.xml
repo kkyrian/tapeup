@@ -4,6 +4,16 @@
         <title>TapeUp</title>
         <link>https://github.com/kkyrian/tapeup</link>
         <item>
+            <title>TapeUp 0.1.9</title>
+            <pubDate>Wed, 09 Dec 2026 09:11:33 GMT</pubDate>
+            <sparkle:version>0.1.9</sparkle:version>
+            <sparkle:shortVersionString>0.1.9</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<h3>What's new</h3><ul><li><b>Read the transcript live while you talk.</b> The floating controls have a new transcript button. It opens every line so far, each with its time. Select lines and press ⌘C to copy them.</li><li><b>Name the meeting when you start.</b> Type a name in the panel or the floating window while you record. TapeUp saves the recording under that name.</li></ul><h3>Install</h3><p>Download <b>TapeUp.dmg</b> below and drag TapeUp to Applications, or:</p><pre>brew install kkyrian/tap/tapeup
+</pre><p>Already on TapeUp? It updates itself when you're not recording, or use <b>Check for Updates…</b> in the ··· menu.</p>]]></description>
+            <enclosure url="https://github.com/kkyrian/tapeup/releases/download/v0.1.9/TapeUp.dmg" type="application/octet-stream" sparkle:edSignature="Gb/tRRncS64u2PrmudGJ8M8tq9vrgzq8XvEyx1UfkrKzmr1xiFy3A0xWvHQJ3aqMCNCONHrsvXoAbI+fCMV4Dw==" length="50551964"/>
+        </item>
+        <item>
             <title>TapeUp 0.1.8</title>
             <pubDate>Wed, 25 Nov 2026 02:35:07 GMT</pubDate>
             <sparkle:version>0.1.8</sparkle:version>
